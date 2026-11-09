@@ -62,6 +62,8 @@ public partial class MainWindow : Window
 
         // Opted-in form controls (data-answer="<id>") write their value back to the file.
         PreviewControl.AnswerFieldChanged += _viewModel.ApplyAnswerField;
+        // GFM task-list items (- [ ] item) tick and untick in the file.
+        PreviewControl.TaskCheckboxToggled = _viewModel.ApplyTaskCheckbox;
 
         // Restore saved window position and zoom factor
         var (left, top, width, height, maximized, zoomFactor) = _viewModel.GetSavedWindowState();

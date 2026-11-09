@@ -123,8 +123,9 @@
     padding: 0;
     accent-color: var(--accent);
   }
-  /* GFM task lists: marked emits a disabled checkbox in an li. */
+  /* GFM task lists: a checkbox in an li. Clicking one ticks it in the file. */
   li > input[type="checkbox"] { margin-right: 6px; }
+  input.md-task { cursor: pointer; }
   li:has(> input[type="checkbox"]) { list-style: none; margin-left: -20px; }
   fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
   /* A control that opts into being saved back to the file. The left bar is the
@@ -164,6 +165,15 @@
     marked.setOptions({
       breaks: true,
       gfm: true
+    });
+    // Task-list checkboxes (- [ ] item) render enabled and tagged, so a click can
+    // tick the item in the file. marked's default emits them disabled.
+    marked.use({
+      renderer: {
+        checkbox: function (token) {
+          return '<input class="md-task" type="checkbox"' + (token.checked ? ' checked=""' : '') + '>';
+        }
+      }
     });
   }
 
@@ -758,6 +768,38 @@
     if (el && el.hasAttribute && el.hasAttribute('data-answer') &&
         _answerTimers[el.getAttribute('data-answer')]) flushAnswer(el);
   });
+  // --- Task lists ----------------------------------------------------------
+  // A GFM task item (- [ ] item) has no id, so it is named by position: the Nth
+  // task of T. The host re-counts the tasks in the source and writes only when it
+  // agrees; when it does not, it calls setTaskChecked to put the box back.
+  function _taskBoxes() {
+    return document.querySelectorAll('#content input.md-task');
+  }
+
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.classList || !el.classList.contains('md-task')) return;
+    var boxes = _taskBoxes();
+    var index = Array.prototype.indexOf.call(boxes, el);
+    if (index < 0) return;
+    if (!(window.chrome && window.chrome.webview)) {
+      el.checked = !el.checked;   // nowhere to save it: do not pretend it stuck
+      return;
+    }
+    window.chrome.webview.postMessage({
+      type: 'task-checkbox',
+      index: index,
+      total: boxes.length,
+      wasChecked: !el.checked,
+      checked: el.checked
+    });
+  });
+
+  window.setTaskChecked = function (index, checked) {
+    var box = _taskBoxes()[index];
+    if (box) box.checked = checked;
+  };
+
   window.addEventListener('beforeunload', function () {
     Object.keys(_answerTimers).forEach(function (id) {
       var el = document.querySelector('[data-answer="' + id + '"]');

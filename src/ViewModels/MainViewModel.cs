@@ -364,9 +364,26 @@ public class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public void ApplyAnswerField(string id, string kind, string value)
     {
+        RewriteActiveFile(current => AnswerFieldService.Apply(current, id, kind, value), "ApplyAnswerField");
+    }
+
+    /// <summary>
+    /// Ticks or unticks a GFM task-list item (<c>- [ ] item</c>) in the active tab's file.
+    /// <see cref="TaskListService"/> only writes when its own scan of the source agrees with
+    /// what the page rendered. Returns false when nothing was written, so the page can put
+    /// the checkbox back.
+    /// </summary>
+    public bool ApplyTaskCheckbox(int index, int total, bool wasChecked, bool check)
+    {
+        return RewriteActiveFile(current => TaskListService.Toggle(current, index, total, wasChecked, check),
+            "ApplyTaskCheckbox");
+    }
+
+    private bool RewriteActiveFile(Func<string, AnswerFieldService.ApplyResult> rewrite, string caller)
+    {
         var tab = ActiveTab;
         if (tab == null || string.IsNullOrEmpty(tab.FilePath) || !File.Exists(tab.FilePath))
-            return;
+            return false;
 
         string current;
         try
@@ -378,21 +395,21 @@ public class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"ApplyAnswerField read failed: {ex.Message}");
-            return;
+            System.Diagnostics.Debug.WriteLine($"{caller} read failed: {ex.Message}");
+            return false;
         }
 
-        var result = AnswerFieldService.Apply(current, id, kind, value);
+        var result = rewrite(current);
         if (!result.Applied || result.Markdown == null)
         {
-            System.Diagnostics.Debug.WriteLine($"ApplyAnswerField refused: {result.Reason}");
-            return;
+            System.Diagnostics.Debug.WriteLine($"{caller} refused: {result.Reason}");
+            return false;
         }
 
         if (!AnswerFieldService.Save(tab.FilePath, result.Markdown, out var reason))
         {
-            System.Diagnostics.Debug.WriteLine($"ApplyAnswerField save failed: {reason}");
-            return;
+            System.Diagnostics.Debug.WriteLine($"{caller} save failed: {reason}");
+            return false;
         }
 
         tab.MarkdownContent = result.Markdown;
@@ -403,6 +420,7 @@ public class MainViewModel : ObservableObject, IDisposable
             if (ReferenceEquals(tab, ActiveTab))
                 RefreshFileNotification();
         }
+        return true;
     }
 
     /// <summary>

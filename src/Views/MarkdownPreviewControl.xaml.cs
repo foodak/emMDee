@@ -31,6 +31,12 @@ public partial class MarkdownPreviewControl : UserControl
     // without the attribute never raise this.
     public event Action<string, string, string>? AnswerFieldChanged;
 
+    // Called when a GFM task-list checkbox (- [ ] item) is clicked in the page.
+    // Arguments: the task's zero-based index, how many tasks the page rendered, the state
+    // before the click, and the new state. Returns false when the host did not write the
+    // change, and the page then puts the checkbox back.
+    public Func<int, int, bool, bool, bool>? TaskCheckboxToggled { get; set; }
+
     // Stores target info from the JS contextmenu listener (received via postMessage
     // before OnContextMenuRequested fires). Reset to null after each use.
     private ContextTargetInfo? _lastContextInfo;
@@ -575,6 +581,23 @@ public partial class MarkdownPreviewControl : UserControl
                     var kind = kindEl.GetString();
                     if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(kind))
                         AnswerFieldChanged?.Invoke(id, kind, valueEl.GetString() ?? string.Empty);
+                }
+            }
+            else if (type == "task-checkbox")
+            {
+                var root = doc.RootElement;
+                if (root.TryGetProperty("index", out var indexEl) && indexEl.TryGetInt32(out var index)
+                    && root.TryGetProperty("total", out var totalEl) && totalEl.TryGetInt32(out var total)
+                    && root.TryGetProperty("wasChecked", out var wasEl)
+                    && (wasEl.ValueKind == JsonValueKind.True || wasEl.ValueKind == JsonValueKind.False)
+                    && root.TryGetProperty("checked", out var checkedEl)
+                    && (checkedEl.ValueKind == JsonValueKind.True || checkedEl.ValueKind == JsonValueKind.False))
+                {
+                    var wasChecked = wasEl.GetBoolean();
+                    var written = TaskCheckboxToggled?.Invoke(index, total, wasChecked, checkedEl.GetBoolean()) ?? false;
+                    if (!written && _webViewReady)
+                        WebView.CoreWebView2.ExecuteScriptAsync(
+                            $"setTaskChecked({index}, {(wasChecked ? "true" : "false")});");
                 }
             }
             else if (type == "open-file-link")
