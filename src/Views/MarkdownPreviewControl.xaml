@@ -20,7 +20,8 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,8"
                 Visibility="Collapsed">
-            <TextBlock Text="WebView2 Runtime is not installed. Markdown preview requires the WebView2 Runtime.&#x0a;Download it from: https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+            <TextBlock x:Name="WebViewMissingText"
+                       Text="WebView2 Runtime is not installed. Markdown preview requires the WebView2 Runtime.&#x0a;Download it from: https://go.microsoft.com/fwlink/p/?LinkId=2124703"
                        TextWrapping="Wrap"
                        Foreground="#856404"/>
         </Border>

@@ -71,12 +71,21 @@ public partial class MarkdownPreviewControl : UserControl
         Loaded += OnLoaded;
     }
 
+    // WPF raises Loaded again whenever the visual tree is rebuilt (system theme or
+    // accent change, display/DPI change, session unlock, RDP reconnect). Initialising
+    // a second time makes EnsureCoreWebView2Async throw because the control already
+    // has a different environment, so the init runs once and later Loaded events reuse it.
+    // A failed init is forgotten so the next Loaded can try again.
+    private Task<bool>? _initTask;
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        await InitializeWebViewAsync();
+        _initTask ??= InitializeWebViewAsync();
+        if (!await _initTask)
+            _initTask = null;
     }
 
-    private async Task InitializeWebViewAsync()
+    private async Task<bool> InitializeWebViewAsync()
     {
         try
         {
@@ -94,7 +103,7 @@ public partial class MarkdownPreviewControl : UserControl
             if (string.IsNullOrEmpty(version))
             {
                 WebViewMissingBanner.Visibility = Visibility.Visible;
-                return;
+                return false;
             }
 
             var env = await CoreWebView2Environment.CreateAsync();
@@ -206,12 +215,22 @@ public partial class MarkdownPreviewControl : UserControl
             WebView.CoreWebView2.ContextMenuRequested += OnContextMenuRequested;
             WebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
 
+            WebViewMissingBanner.Visibility = Visibility.Collapsed;
             WebView.Visibility = Visibility.Visible;
+            return true;
         }
         catch (Exception ex)
         {
-            WebViewMissingBanner.Visibility = Visibility.Visible;
             System.Diagnostics.Debug.WriteLine($"WebView2 init error: {ex.Message}");
+
+            // A failure after the runtime check means the runtime is installed but did not
+            // start; say so instead of claiming it is missing.
+            if (ex is not WebView2RuntimeNotFoundException)
+                WebViewMissingText.Text = $"Markdown preview failed to start: {ex.Message}";
+            WebViewMissingBanner.Visibility = Visibility.Visible;
+
+            // Retry on the next Loaded unless the control already initialised.
+            return WebView.CoreWebView2 != null;
         }
     }
 
